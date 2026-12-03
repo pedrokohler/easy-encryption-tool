@@ -95,3 +95,20 @@
   margin-top: 4px;
   margin-bottom: 8px;
 }
+
+.button:disabled {
+  cursor: progress;
+}
+
+.notice {
+  width: 80%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  margin-top: 10px;
+  font-size: 13px;
+  text-align: center;
+}
