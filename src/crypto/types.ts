@@ -1,15 +1,15 @@
-export type VersionTag = 'v1'
+/** Message formats, newest first. Only v2 is written; the others are decrypt-only. */
+export type MessageFormat = 'v2' | 'v1' | 'legacy'
 
-export interface EncryptedPayloadV1 {
-  version: VersionTag
-  salt: Uint8Array
-  iv: Uint8Array
-  cipher: Uint8Array
+export interface DecryptResult {
+  plainText: string
+  format: MessageFormat
 }
 
 export interface EncryptOptions {
   /**
-   * PBKDF2 iterations for key derivation (AES‑GCM). Fixed for v1.
+   * PBKDF2 iterations for the v2 key derivation. Stored in the message, so it can be raised
+   * later without breaking older messages. Defaults to PBKDF2_ITERATIONS_V2.
    */
   iterations?: number
 }
@@ -28,4 +28,3 @@ export class DecryptError extends Error {
     this.code = code
   }
 }
-

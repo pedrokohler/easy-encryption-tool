@@ -1,8 +1,19 @@
 import React, { ChangeEvent, useState } from "react";
 import styles from "./App.module.css";
-import { encrypt as encryptModern, decrypt as decryptAny } from "./crypto";
-import type { DecryptError } from "./crypto/types";
+import { encrypt, decrypt } from "./crypto";
+import type { DecryptError, MessageFormat } from "./crypto/types";
 import { estimateStrength, type StrengthResult } from "./security/strength";
+
+const OLDER_FORMAT_NOTES: Record<Exclude<MessageFormat, "v2">, string> = {
+  v1: "This message uses the older v1 format (PBKDF2-SHA-256, 200,000 iterations).",
+  legacy:
+    "This message uses the oldest format (AES-128-CBC with the secret as the key: no key stretching, no tamper check).",
+};
+
+interface OlderMessage {
+  format: Exclude<MessageFormat, "v2">;
+  plainText: string;
+}
 
 export default function App() {
   const [text, setText] = useState("");
@@ -12,6 +23,9 @@ export default function App() {
   const [strength, setStrength] = useState<StrengthResult>(() =>
     estimateStrength("")
   );
+  const [busy, setBusy] = useState(false);
+  const [olderMessage, setOlderMessage] = useState<OlderMessage | null>(null);
+  const [status, setStatus] = useState("");
 
   const handleOnMessageChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     const value = event.target.value;
@@ -26,17 +40,29 @@ export default function App() {
     setStrength(estimateStrength(value));
   };
 
-  const handleEncryption = async () => {
+  const resetOutput = () => {
     setResult("");
-    const encryptedText = await encryptModern(text, secret);
-    setResult(encryptedText);
+    setOlderMessage(null);
+    setStatus("");
+  };
+
+  const handleEncryption = async () => {
+    resetOutput();
+    setBusy(true);
+    try {
+      setResult(await encrypt(text, secret));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleDecryption = async () => {
-    setResult("");
+    resetOutput();
+    setBusy(true);
     try {
-      const decryptedText = await decryptAny(text, secret);
-      setResult(decryptedText);
+      const { plainText, format } = await decrypt(text, secret);
+      setResult(plainText);
+      if (format !== "v2") setOlderMessage({ format, plainText });
     } catch (e: any) {
       const err = e as DecryptError | Error;
       // Maintain previous UX messages
@@ -58,6 +84,22 @@ export default function App() {
         default:
           window.alert(err.message);
       }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReEncryption = async () => {
+    if (!olderMessage) return;
+    setBusy(true);
+    try {
+      setResult(await encrypt(olderMessage.plainText, secret));
+      setOlderMessage(null);
+      setStatus(
+        "Re-encrypted in the current format. Replace the old message with this one."
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -90,8 +132,9 @@ export default function App() {
         } (${Math.round(strength.entropyBits)} bits est.)`}</div>
         <span>{`Byte length: ${secretByteLength}`}</span>
         <span>
-          New messages use AES-GCM with PBKDF2. Legacy AES-CBC messages still
-          decrypt here (require a 16-byte secret).
+          New messages use AES-256-GCM with a PBKDF2-SHA-512 key. Older
+          messages still decrypt here (the oldest format needs a 16-byte
+          secret).
         </span>
       </div>
       <div className={styles.splitContainer}>
@@ -103,10 +146,18 @@ export default function App() {
             onChange={handleOnMessageChange}
           />
           <div className={styles.controls}>
-            <button className={styles.button} onClick={handleEncryption}>
+            <button
+              className={styles.button}
+              onClick={handleEncryption}
+              disabled={busy}
+            >
               Encrypt
             </button>
-            <button className={styles.button} onClick={handleDecryption}>
+            <button
+              className={styles.button}
+              onClick={handleDecryption}
+              disabled={busy}
+            >
               Decrypt
             </button>
           </div>
@@ -114,7 +165,27 @@ export default function App() {
         <div className={styles.splitContainerContent}>
           <h1>Result</h1>
           <textarea className={styles.textarea} value={result} readOnly />
-          <div className={styles.controlsPlaceholder} aria-hidden="true" />
+          {olderMessage ? (
+            <div className={styles.notice} role="status">
+              <span>
+                {OLDER_FORMAT_NOTES[olderMessage.format]} Re-encrypting uses the
+                Secret above; change it first if you want a new one.
+              </span>
+              <button
+                className={styles.button}
+                onClick={handleReEncryption}
+                disabled={busy}
+              >
+                Re-encrypt in the current format
+              </button>
+            </div>
+          ) : status ? (
+            <div className={styles.notice} role="status">
+              <span>{status}</span>
+            </div>
+          ) : (
+            <div className={styles.controlsPlaceholder} aria-hidden="true" />
+          )}
         </div>
       </div>
     </main>
